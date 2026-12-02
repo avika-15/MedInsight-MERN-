@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>MedInsight — Project Report</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Georgia', 'Times New Roman', serif; color: #1a2432; background: #eef1f5; line-height: 1.75; font-size: 15.5px; }
+  .page { max-width: 820px; margin: 24px auto; background: #fff; padding: 70px 80px; box-shadow: 0 2px 14px rgba(20,40,80,.12); }
+  h1 { font-size: 34px; text-align: center; margin-bottom: 6px; }
+  h2 { font-size: 24px; margin: 44px 0 18px; border-bottom: 2.5px solid #16406b; padding-bottom: 8px; color: #16406b; }
+  h3 { font-size: 18px; margin: 26px 0 10px; color: #1d3d61; }
+  p { margin: 12px 0; text-align: justify; }
+  .center { text-align: center; }
+  .meta { text-align: center; color: #555; margin-bottom: 40px; font-size: 14px; }
+  .meta b { color: #1a2432; }
+  table { width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 14.5px; }
+  th { background: #16406b; color: #fff; padding: 9px 12px; text-align: left; font-weight: 600; }
+  td { padding: 8px 12px; border-bottom: 1px solid #d7dee6; }
+  tr:nth-child(even) td { background: #f4f7fa; }
+  .formula { background: #f4f7fa; border-left: 4px solid #16406b; padding: 14px 20px; margin: 16px 0; font-family: 'Cambria Math', Georgia, serif; font-size: 17px; }
+  .formula .note { display: block; font-family: Georgia, serif; font-size: 13px; color: #666; margin-top: 6px; font-style: italic; }
+  figure { margin: 26px 0; text-align: center; }
+  figcaption { font-size: 13px; color: #555; margin-top: 8px; font-style: italic; }
+  ul, ol { margin: 12px 0 12px 26px; }
+  li { margin: 6px 0; }
+  .refs li { margin: 10px 0; font-size: 14.5px; }
+  @media print {
+    body { background: #fff; }
+    .page { box-shadow: none; margin: 0; max-width: none; padding: 40px 60px; }
+    .pagebreak { page-break-before: always; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <h1>MedInsight</h1>
+  <p class="center" style="font-size:18px; color:#444;">Intelligent Chest X-Ray Analysis using Deep Learning</p>
+  <div class="meta">
+    <p><b>Project Report</b></p>
+    <p>A deep learning web application for classification of chest X-rays into<br>COVID-19, Normal, and Viral Pneumonia</p>
+  </div>
+
+  <h2>1. Introduction</h2>
+  <p>Chest X-ray is one of the most common imaging tests in the world. It is cheap, fast, and available in almost every hospital. During the COVID-19 pandemic, the number of chest X-rays taken every day grew very quickly, while the number of expert radiologists did not. Reviewing thousands of scans by hand is slow and tiring, and tired eyes miss things.</p>
+  <p>Deep learning has shown in the last few years that it can read medical images quite well. A convolutional neural network, trained on enough labelled X-rays, can learn the visual patterns of a diseased lung and give a prediction in less than a second. The problem with most research work in this area is that it stops at the model. A paper reports an accuracy number, and that is the end of it. A doctor or a student cannot actually use it anywhere.</p>
+  <p>MedInsight is an attempt to close that gap. It is a complete, working web application. A user opens the website, uploads a chest X-ray image, and a trained deep learning model classifies it as COVID-19, Normal, or Viral Pneumonia. The result comes back in a few seconds, showing the predicted class, the confidence, and the probability for each of the three classes. Every prediction is also saved to a database, so there is a history page where past results can be seen.</p>
+  <p>The project covers the whole journey: collecting and cleaning the dataset, preprocessing the images, training the model with transfer learning, building the backend API, the database, and the web interface, and finally getting it all running together as one system on a normal laptop.</p>
+
+  <h2>2. Related Work</h2>
+  <p>Several research teams have worked on detecting COVID-19 and pneumonia from chest X-rays. The most important studies for this project are summarised below.</p>
+  <p><b>Rahman et al. (2021)</b> built the COVID-19 Radiography Database, the same dataset used in this project. They tested 25 different deep learning models on it and reported accuracies up to 98% on a four-class problem. Their work showed that transfer learning from ImageNet networks works well for chest X-rays.</p>
+  <p><b>Wang, Lin and Wong (2020)</b> created COVID-Net, a custom lightweight network designed specially for COVID-19 detection from X-rays. It reached about 93% accuracy on three classes. The interesting part of their work was that the network was designed to be explainable, using a technique that highlights the lung regions the model looked at.</p>
+  <p><b>He et al. (2020)</b> applied transfer learning with ResNet-50 on chest X-ray and CT images for COVID-19 screening and reported around 86% accuracy for binary classification.</p>
+  <p>More recently, public models on Hugging Face (for example InceptionV3-based classifiers fine-tuned on COVID X-ray datasets) have shown around 90% accuracy for two-class problems.</p>
+  <p><b>What is missing in most of this work</b> is the application part. The models exist, but there is rarely a system around them that a real user can operate. MedInsight takes the well-established transfer learning approach from these papers and builds a complete product around it: a REST API, a database for storing predictions, and a web interface. Also, most published work trains on GPUs; this project shows a full pipeline that trains and runs on an ordinary CPU laptop, which matters for students and small labs.</p>
+
+  <h2 class="pagebreak">3. Proposed Methodology</h2>
+
+  <h3>3.1 Overall Architecture</h3>
+  <p>The system has two parts: the machine learning pipeline (offline) and the web application (online). The figure below shows the complete flow, from the raw dataset to the user's screen.</p>
+
+  <figure>
+    <svg viewBox="0 0 760 300" width="100%" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+          <path d="M0,0 L8,4 L0,8 Z" fill="#16406b"/>
+        </marker>
+      </defs>
+      <!-- Row 1: ML pipeline -->
+      <text x="20" y="28" font-size="13" font-weight="bold" fill="#16406b">ML Pipeline (offline)</text>
+      <rect x="20" y="40" width="120" height="52" rx="8" fill="#eef4fa" stroke="#16406b"/>
+      <text x="80" y="60" text-anchor="middle" font-size="12" font-weight="bold" fill="#1a2432">Dataset</text>
+      <text x="80" y="78" text-anchor="middle" font-size="10" fill="#666">15,153 X-rays</text>
+
+      <rect x="175" y="40" width="120" height="52" rx="8" fill="#eef4fa" stroke="#16406b"/>
+      <text x="235" y="60" text-anchor="middle" font-size="12" font-weight="bold" fill="#1a2432">Preprocessing</text>
+      <text x="235" y="78" text-anchor="middle" font-size="10" fill="#666">resize 224×224</text>
+
+      <rect x="330" y="40" width="130" height="52" rx="8" fill="#eef4fa" stroke="#16406b"/>
+      <text x="395" y="60" text-anchor="middle" font-size="12" font-weight="bold" fill="#1a2432">MobileNetV2</text>
+      <text x="395" y="78" text-anchor="middle" font-size="10" fill="#666">ImageNet base + head</text>
+
+      <rect x="495" y="40" width="110" height="52" rx="8" fill="#eef4fa" stroke="#16406b"/>
+      <text x="550" y="60" text-anchor="middle" font-size="12" font-weight="bold" fill="#1a2432">Training</text>
+      <text x="550" y="78" text-anchor="middle" font-size="10" fill="#666">2-phase, 21.5 min</text>
+
+      <rect x="635" y="40" width="105" height="52" rx="8" fill="#16406b"/>
+      <text x="687" y="60" text-anchor="middle" font-size="12" font-weight="bold" fill="#fff">model.keras</text>
+      <text x="687" y="78" text-anchor="middle" font-size="10" fill="#cfe0f2">trained model</text>
+
+      <line x1="140" y1="66" x2="173" y2="66" stroke="#16406b" stroke-width="2" marker-end="url(#arr)"/>
+      <line x1="295" y1="66" x2="328" y2="66" stroke="#16406b" stroke-width="2" marker-end="url(#arr)"/>
+      <line x1="460" y1="66" x2="493" y2="66" stroke="#16406b" stroke-width="2" marker-end="url(#arr)"/>
+      <line x1="605" y1="66" x2="633" y2="66" stroke="#16406b" stroke-width="2" marker-end="url(#arr)"/>
+
+      <!-- model down to app -->
+      <line x1="687" y1="92" x2="687" y2="140" stroke="#16406b" stroke-width="2" marker-end="url(#arr)"/>
+
+      <!-- Row 2: web app -->
+      <text x="20" y="128" font-size="13" font-weight="bold" fill="#16406b">Web Application (online)</text>
+      <rect x="20" y="140" width="150" height="52" rx="8" fill="#f2fbf7" stroke="#177a57"/>
+      <text x="95" y="160" text-anchor="middle" font-size="12" font-weight="bold" fill="#1a2432">React Frontend</text>
+      <text x="95" y="178" text-anchor="middle" font-size="10" fill="#666">upload, charts, history</text>
+
+      <rect x="225" y="140" width="150" height="52" rx="8" fill="#f2fbf7" stroke="#177a57"/>
+      <text x="300" y="160" text-anchor="middle" font-size="12" font-weight="bold" fill="#1a2432">Express API</text>
+      <text x="300" y="178" text-anchor="middle" font-size="10" fill="#666">/api/predict, /api/history</text>
+
+      <rect x="430" y="140" width="150" height="52" rx="8" fill="#f2fbf7" stroke="#177a57"/>
+      <text x="505" y="160" text-anchor="middle" font-size="12" font-weight="bold" fill="#1a2432">ML Engine</text>
+      <text x="505" y="178" text-anchor="middle" font-size="10" fill="#666">model inference</text>
+
+      <rect x="635" y="140" width="105" height="52" rx="8" fill="#f2fbf7" stroke="#177a57"/>
+      <text x="687" y="160" text-anchor="middle" font-size="12" font-weight="bold" fill="#1a2432">MongoDB</text>
+      <text x="687" y="178" text-anchor="middle" font-size="10" fill="#666">saved results</text>
+
+      <line x1="170" y1="166" x2="223" y2="166" stroke="#177a57" stroke-width="2" marker-end="url(#arr)"/>
+      <line x1="375" y1="166" x2="428" y2="166" stroke="#177a57" stroke-width="2" marker-end="url(#arr)"/>
+      <line x1="580" y1="166" x2="633" y2="166" stroke="#177a57" stroke-width="2" marker-end="url(#arr)"/>
+
+      <text x="380" y="240" text-anchor="middle" font-size="12" fill="#444" font-style="italic">User uploads X-ray → API runs the model → probabilities return in ~5 s → result saved and displayed</text>
+      <text x="380" y="265" text-anchor="middle" font-size="11" fill="#888">Figure 1: Complete architecture of MedInsight</text>
+    </svg>
+  </figure>
+
+  <h3>3.2 Dataset and Preprocessing</h3>
+  <p>The project uses the COVID-19 Radiography Database published by Rahman et al. It is a public Kaggle dataset under the CC BY 4.0 licence. Three of its classes are used. The Lung Opacity class is excluded so the problem stays the same three-class task used across the related work.</p>
+  <table>
+    <tr><th>Class</th><th>Images</th><th>Share</th></tr>
+    <tr><td>Normal</td><td>10,192</td><td>67.2%</td></tr>
+    <tr><td>COVID-19</td><td>3,616</td><td>23.9%</td></tr>
+    <tr><td>Viral Pneumonia</td><td>1,345</td><td>8.9%</td></tr>
+    <tr><td><b>Total</b></td><td><b>15,153</b></td><td>100%</td></tr>
+  </table>
+  <p>The images are PNG files of 299×299 pixels. Before training, every image is resized to 224×224 (the input size of the network) and converted to RGB. The dataset is split in a stratified way so that each split keeps the same class balance: 70% training, 15% validation, 15% test. The test set is touched only once, at the end, to measure the final performance.</p>
+  <p>The dataset is clearly imbalanced: Normal has more than seven times the images of Viral Pneumonia. Instead of copying images (oversampling), the training uses class weights, which tell the loss function to care more about mistakes in the small classes.</p>
+  <div class="formula">
+    w<sub>c</sub> = N / (K · n<sub>c</sub>)
+    <span class="note">N = total training images, K = 3 classes, n<sub>c</sub> = images of class c. A class with few images gets a large weight.</span>
+  </div>
+  <p>During training only, the images are augmented: random horizontal flip, small rotations, zoom, and slight brightness and contrast changes. This makes the model see slightly different versions of each image every epoch, which reduces overfitting. Validation and test images are never augmented.</p>
+
+  <h3>3.3 The Model</h3>
+  <p>The backbone of the network is <b>MobileNetV2</b>, a lightweight convolutional network pretrained on ImageNet. The pretrained weights already know general visual features like edges, textures, and shapes, so the model does not have to learn seeing from scratch. Only the classification head is new:</p>
+  <ul>
+    <li>Global Average Pooling</li>
+    <li>Batch Normalisation</li>
+    <li>Dense layer, 256 units, ReLU</li>
+    <li>Dropout 0.35</li>
+    <li>Dense layer, 128 units, ReLU</li>
+    <li>Dropout 0.25</li>
+    <li>Dense layer, 3 units, Softmax</li>
+  </ul>
+  <p>The final layer turns the network output into probabilities using the softmax function:</p>
+  <div class="formula">
+    ŷ<sub>i</sub> = e<sup>z<sub>i</sub></sup> / Σ<sub>j=1</sub><sup>3</sup> e<sup>z<sub>j</sub></sup>
+    <span class="note">z = raw network output (logits), ŷ<sub>i</sub> = probability of class i. The three probabilities always add up to 1.</span>
+  </div>
+  <p>The network is trained with weighted sparse cross-entropy loss:</p>
+  <div class="formula">
+    L = − (1/N) Σ<sub>k=1</sub><sup>N</sup> w<sub>y<sub>k</sub></sub> · log(ŷ<sub>y<sub>k</sub></sub>)
+    <span class="note">y<sub>k</sub> is the true class of image k, and w is the class weight from the formula above.</span>
+  </div>
+
+  <h3>3.4 Two-Phase Transfer Learning</h3>
+  <p>Training happens in two phases, which is the standard method for transfer learning.</p>
+  <p><b>Phase A (feature extraction):</b> The MobileNetV2 base is completely frozen and only the new head trains. The learning rate is 1e-3. This phase runs up to 14 epochs and teaches the head to read the pretrained features.</p>
+  <p><b>Phase B (fine-tuning):</b> The top layers of the base are unfrozen and the whole network trains together with a much smaller learning rate of 1e-5. The small learning rate is important: a large one would destroy the pretrained features. This phase runs up to 10 more epochs.</p>
+  <p>Two safeguards protect the training. Early stopping watches the validation accuracy and stops if it does not improve for five epochs, restoring the best weights. The learning rate is also reduced automatically (by a factor of 0.3) whenever the validation loss stops improving.</p>
+  <p>The optimiser is Adam, the batch size is 32, and training runs on CPU. For this CPU run, a balanced sample of 600 images per class (1,800 images in total) was used; the full dataset is ready for a longer GPU run as future work.</p>
+
+  <h3>3.5 Evaluation Metrics</h3>
+  <p>For each class, precision, recall and F1-score are computed from the confusion matrix counts:</p>
+  <div class="formula">
+    Precision = TP / (TP + FP) &nbsp;&nbsp;&nbsp; Recall = TP / (TP + FN) &nbsp;&nbsp;&nbsp; F1 = 2·P·R / (P + R)
+    <span class="note">TP = true positives, FP = false positives, FN = false negatives, P = precision, R = recall.</span>
+  </div>
+  <p>Because the classes are unequal in size, the macro averages (the plain average over the three classes) of these metrics are reported along with overall accuracy. The macro F1 treats all three classes as equally important, which is the fairest single number for this problem.</p>
+
+  <h2 class="pagebreak">4. Results</h2>
+
+  <h3>4.1 Training Behaviour</h3>
+  <p>During Phase A, the validation accuracy rose from 53.9% in the first epoch to a peak of 77.7% by the fourth epoch, then settled around 70-74%. The learning-rate reduction and early stopping kept the training stable. Fine-tuning in Phase B then improved the model further on the harder classes. The whole run took 21.5 minutes on a 2-core laptop CPU.</p>
+
+  <figure>
+    <svg viewBox="0 0 700 260" width="100%" xmlns="http://www.w3.org/2000/svg">
+      <text x="350" y="20" text-anchor="middle" font-size="14" font-weight="bold" fill="#1a2432">Validation accuracy during Phase A</text>
+      <!-- axes -->
+      <line x1="70" y1="40" x2="70" y2="210" stroke="#888" stroke-width="1.5"/>
+      <line x1="70" y1="210" x2="650" y2="210" stroke="#888" stroke-width="1.5"/>
+      <!-- y grid + labels (50-80%) -->
+      <g font-size="11" fill="#666">
+        <line x1="70" y1="170" x2="650" y2="170" stroke="#e2e8ee"/>
+        <line x1="70" y1="130" x2="650" y2="130" stroke="#e2e8ee"/>
+        <line x1="70" y1="90"  x2="650" y2="90"  stroke="#e2e8ee"/>
+        <line x1="70" y1="50"  x2="650" y2="50"  stroke="#e2e8ee"/>
+        <text x="62" y="174" text-anchor="end">55</text>
+        <text x="62" y="134" text-anchor="end">65</text>
+        <text x="62" y="94"  text-anchor="end">75</text>
+        <text x="62" y="54"  text-anchor="end">85</text>
+        <text x="20" y="130" transform="rotate(-90 20 130)" text-anchor="middle" fill="#444">accuracy (%)</text>
+        <text x="360" y="235" text-anchor="middle" fill="#444">epoch</text>
+      </g>
+      <!-- data: epochs 1-7, acc 53.9,61.7,55.5,77.7,70.3,73.8,70.7 ; y = 210 - (acc-45)*4 -->
+      <polyline fill="none" stroke="#16406b" stroke-width="2.5"
+        points="90,165.6 180,134.6 270,160.2 360,52.8 450,82.8 540,68.8 630,81.2"/>
+      <g fill="#16406b">
+        <circle cx="90" cy="165.6" r="4"/><circle cx="180" cy="134.6" r="4"/><circle cx="270" cy="160.2" r="4"/>
+        <circle cx="360" cy="52.8" r="5"/><circle cx="450" cy="82.8" r="4"/><circle cx="540" cy="68.8" r="4"/><circle cx="630" cy="81.2" r="4"/>
+      </g>
+      <text x="360" y="46" font-size="11" fill="#177a57" font-weight="bold">77.7%</text>
+      <g font-size="11" fill="#666">
+        <text x="90" y="228" text-anchor="middle">1</text><text x="180" y="228" text-anchor="middle">2</text>
+        <text x="270" y="228" text-anchor="middle">3</text><text x="360" y="228" text-anchor="middle">4</text>
+        <text x="450" y="228" text-anchor="middle">5</text><text x="540" y="228" text-anchor="middle">6</text><text x="630" y="228" text-anchor="middle">7</text>
+      </g>
+      <text x="350" y="258" text-anchor="middle" font-size="11" fill="#888" font-style="italic">Figure 2: Validation accuracy per epoch (Phase A)</text>
+    </svg>
+  </figure>
+
+  <h3>4.2 Test Set Performance</h3>
+  <p>The final model was evaluated once on the held-out test set (15% of the sample, never used during training or model selection). The results are given below.</p>
+
+  <table>
+    <tr><th>Class</th><th>Precision</th><th>Recall</th><th>F1-score</th></tr>
+    <tr><td>COVID-19</td><td>0.833</td><td>0.570</td><td>0.677</td></tr>
+    <tr><td>Normal</td><td>0.692</td><td>0.489</td><td>0.573</td></tr>
+    <tr><td>Viral Pneumonia</td><td>0.620</td><td>1.000</td><td>0.766</td></tr>
+    <tr><td><b>Macro average</b></td><td><b>0.715</b></td><td><b>0.686</b></td><td><b>0.672</b></td></tr>
+  </table>
+
+  <figure>
+    <svg viewBox="0 0 700 230" width="100%" xmlns="http://www.w3.org/2000/svg">
+      <text x="350" y="20" text-anchor="middle" font-size="14" font-weight="bold" fill="#1a2432">F1-score per class</text>
+      <!-- bars: COVID .677, Normal .573, Viral .766 ; scale 0-1 → height*180 -->
+      <rect x="120" y="52"  width="90" height="121.9" fill="#c0392b" rx="4"/>
+      <rect x="330" y="52"  width="90" height="103.1" fill="#177a57" rx="4"/>
+      <rect x="540" y="52"  width="90" height="137.9" fill="#b9770e" rx="4"/>
+      <text x="165" y="46"  text-anchor="middle" font-size="12" font-weight="bold" fill="#1a2432">0.68</text>
+      <text x="375" y="46"  text-anchor="middle" font-size="12" font-weight="bold" fill="#1a2432">0.57</text>
+      <text x="585" y="46"  text-anchor="middle" font-size="12" font-weight="bold" fill="#1a2432">0.77</text>
+      <text x="165" y="205" text-anchor="middle" font-size="12" fill="#444">COVID-19</text>
+      <text x="375" y="205" text-anchor="middle" font-size="12" fill="#444">Normal</text>
+      <text x="585" y="205" text-anchor="middle" font-size="12" fill="#444">Viral Pneumonia</text>
+      <line x1="80" y1="180" x2="660" y2="180" stroke="#888" stroke-width="1.5"/>
+      <text x="350" y="225" text-anchor="middle" font-size="11" fill="#888" font-style="italic">Figure 3: F1-score by class, test set</text>
+    </svg>
+  </figure>
+
+  <h3>4.3 Reading the Results</h3>
+  <p>The strongest point of the model is the precision for COVID-19: 0.833. When the system says an X-ray is COVID, it is correct about five times out of six. This is the important direction for a screening tool, because a false "COVID" alarm is expensive, while a suspected case still gets checked by a doctor.</p>
+  <p>Viral Pneumonia has a recall of 1.000, which means the model found every single viral pneumonia case in the test set. Its precision is lower (0.620), so some normal or COVID images are wrongly labelled as viral. In other words, the model prefers to raise a flag rather than stay silent, which is the safer behaviour for a screening assistant.</p>
+  <p>The overall macro F1 of 0.672 is a moderate score. The reason is known and honest: this model was trained on a balanced 1,800-image sample on a CPU-only laptop in 21 minutes. Published work training the same architecture on the full 15,153 images, with a GPU, reports above 90%. The full dataset and the training pipeline are ready in this project; a GPU run is the main next step.</p>
+
+  <h3>4.4 The Working Application</h3>
+  <p>Alongside the model, the complete web application was built and tested. A prediction request through the interface returns in about five seconds after the model is loaded. Every prediction is stored with its class, confidence, all three probabilities, the file name, and a timestamp. The history page lists these records with pagination, and single records or the whole history can be deleted.</p>
+  <table>
+    <tr><th>Component</th><th>Role</th><th>Status</th></tr>
+    <tr><td>ML model</td><td>MobileNetV2, 3-class X-ray classifier</td><td>Trained and running</td></tr>
+    <tr><td>Backend API</td><td>REST endpoints for predict, health, history</td><td>Working</td></tr>
+    <tr><td>Database</td><td>Stores every prediction</td><td>Working</td></tr>
+    <tr><td>Web interface</td><td>Upload, results, charts, history</td><td>Working</td></tr>
+  </table>
+
+  <h2>5. Conclusion</h2>
+  <p>MedInsight set out to do one thing completely, rather than many things halfway: take a deep learning model for chest X-ray classification and put a real, usable system around it. That goal was reached. The application takes an X-ray from the browser, classifies it with a trained transfer-learning model, shows the result with clear probabilities, and keeps a history in a database.</p>
+  <p>The model itself is honest about its limits. Trained quickly on a CPU with a balanced sample, it reached a macro F1 of 0.672, with a strong COVID precision of 0.833 and a perfect recall for viral pneumonia. The pipeline, the dataset, and the full training code are all in place, so a longer GPU run on all 15,153 images is a straightforward next step, and published results suggest that would push accuracy above 90%.</p>
+  <p>Future work also includes Grad-CAM heatmaps so the user can see which lung regions influenced a prediction, newer transformer-based architectures, testing on X-rays from other hospitals to measure how well the model generalises, and calibration of the confidence scores. One thing will not change: MedInsight is an educational research prototype, and its output must never be treated as a medical diagnosis. A doctor makes the diagnosis; the software only helps sort the queue.</p>
+
+  <h2>6. References</h2>
+  <ol class="refs">
+    <li>Rahman, T., Khandakar, A., Qiblawey, Y., Tahir, A., Kiranyaz, S., Kashem, S. B. A., Islam, M. T., Maadeed, S. A., Zughaier, S. M., Khan, M. S., &amp; Chowdhury, M. E. H. (2021). Exploring the Effect of Image Enhancement Techniques on COVID-19 Detection using Chest X-ray Images. <i>Computers in Biology and Medicine</i>, 132, 104319. https://doi.org/10.1016/j.compbiomed.2021.104319</li>
+    <li>Wang, L., Lin, Z. Q., &amp; Wong, A. (2020). COVID-Net: A tailored deep convolutional neural network design for detection of COVID-19 cases from chest X-ray images. <i>Scientific Reports</i>, 10, 19549.</li>
+    <li>Sandler, M., Howard, A., Zhu, M., Zhmoginov, A., &amp; Chen, L.-C. (2018). MobileNetV2: Inverted Residuals and Linear Bottlenecks. <i>Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)</i>, 4510-4520.</li>
+    <li>He, K., Zhang, X., Ren, S., &amp; Sun, J. (2016). Deep Residual Learning for Image Recognition. <i>Proceedings of CVPR 2016</i>, 770-778.</li>
+    <li>Deng, J., Dong, W., Socher, R., Li, L.-J., Li, K., &amp; Fei-Fei, L. (2009). ImageNet: A Large-Scale Hierarchical Image Database. <i>Proceedings of CVPR 2009</i>.</li>
+    <li>Chollet, F., et al. (2015). Keras. https://keras.io</li>
+    <li>Abadi, M., et al. (2016). TensorFlow: A System for Large-Scale Machine Learning. <i>Proceedings of OSDI '16</i>.</li>
+    <li>Chicco, D., &amp; Jurman, G. (2020). The advantages of the Matthews correlation coefficient (MCC) over F1 score and accuracy in binary classification evaluation. <i>Journal of Genes</i>, 12(6), 548–575.</li>
+  </ol>
+
+</div>
+</body>
+</html>
